@@ -186,6 +186,32 @@ def _resolve_character_weight_maps(
     denom = torch.clamp(sum_masks, min=1.0)
     return [m / denom for m in clamped]
 
+def _build_two_interior_coords_json(
+    box: Optional[Tuple[float, float, float, float]],
+) -> str:
+    """
+    Return a JSON string of 2 interior pixel points [{"x": ..., "y": ...}, ...]
+    inside a pixel bounding box (x0, y0, x1, y1), or "[]" if no valid box exists.
+    """
+    if box is None:
+        return "[]"
+
+    x0, y0, x1, y1 = box
+    w = max(0.0, x1 - x0)
+    h = max(0.0, y1 - y0)
+
+    # Inset horizontally by 25% of width, and place points at 35% and 65% of height
+    cx = int(round(x0 + 0.5 * w))
+    pt1_x = int(round(x0 + 0.35 * w)) if w >= 8.0 else cx
+    pt2_x = int(round(x0 + 0.65 * w)) if w >= 8.0 else cx
+    pt1_y = int(round(y0 + 0.35 * h))
+    pt2_y = int(round(y0 + 0.65 * h))
+
+    coords = [
+        {"x": pt1_x, "y": pt1_y},
+        {"x": pt2_x, "y": pt2_y},
+    ]
+    return json.dumps(coords)
 
 def _infer_grid_hw(seq_len: int, img_width: int, img_height: int) -> Optional[Tuple[int, int]]:
     """
@@ -316,8 +342,16 @@ class LayoutStudioMOSSMaskBuilder:
             },
         }
 
-    RETURN_TYPES = ("MODEL", "CONDITIONING", "MASK", "STRING")
-    RETURN_NAMES = ("model", "positive", "masks", "info")
+    RETURN_TYPES = (
+        "MODEL", "CONDITIONING", "MASK",
+        "STRING", "STRING", "STRING", "STRING", "STRING",
+        "STRING",
+    )
+    RETURN_NAMES = (
+        "model", "positive", "masks",
+        "char_1_pos_coords", "char_2_pos_coords", "char_3_pos_coords", "char_4_pos_coords", "char_5_pos_coords",
+        "info",
+    )
     FUNCTION = "apply_spatial_hooks"
     CATEGORY = "MOSS-Image/The Layout Studio"
 
@@ -562,7 +596,7 @@ class LayoutStudioMOSSMaskBuilder:
         prompt: Optional[Dict[str, Any]] = None,
         unique_id: Any = None,
         **kwargs: Any,
-    ) -> Tuple[Any, Optional[List[Tuple[torch.Tensor, Dict[str, Any]]]], torch.Tensor, str]:
+    ) -> Tuple[Any, Optional[List[Tuple[torch.Tensor, Dict[str, Any]]]], torch.Tensor, str, str, str, str, str, str]:
         cloned_model = model.clone()
 
         char_entries: List[Dict[str, Any]] = []
@@ -576,11 +610,13 @@ class LayoutStudioMOSSMaskBuilder:
             prompt_strength = float(kwargs.get(f"prompt_{i}_strength", 0.0))
 
             parsed_box = _parse_bbox(raw_bbox, width=width, height=height)
+            pos_coords_json = _build_two_interior_coords_json(parsed_box)
             char_entries.append(
                 {
                     "slot": i,
                     "prompt": prompt_text,
                     "bbox": parsed_box,
+                    "pos_coords_json": pos_coords_json,
                     "lora_name": lora_name,
                     "lora_strength": lora_strength,
                     "prompt_strength": prompt_strength,
@@ -592,7 +628,7 @@ class LayoutStudioMOSSMaskBuilder:
             box_status = "bbox ok" if entry["bbox"] is not None else "no bbox"
             info_lines.append(
                 f"  Slot {entry['slot']} -> {entry['lora_name']} "
-                f"(strength={entry['lora_strength']:.2f}, {box_status})"
+                f"(strength={entry['lora_strength']:.2f}, {box_status}, pos_coords={entry['pos_coords_json']})"
             )
 
         valid_slots: List[Dict[str, Any]] = []
@@ -635,7 +671,8 @@ class LayoutStudioMOSSMaskBuilder:
 
         if not enable_hooks:
             info_lines.append("enable_hooks=False: returning cloned base model & passthrough conditioning.")
-            return (cloned_model, positive, out_masks, "\n".join(info_lines))
+            pos_outputs = [entry["pos_coords_json"] for entry in char_entries]
+            return (cloned_model, positive, out_masks, *pos_outputs, "\n".join(info_lines))
 
         resolved_weight_maps = _resolve_character_weight_maps(
             raw_masks=raw_masks,
@@ -669,7 +706,8 @@ class LayoutStudioMOSSMaskBuilder:
             height=height,
         )
 
-        return (cloned_model, out_positive, out_masks, "\n".join(info_lines))
+        pos_outputs = [entry["pos_coords_json"] for entry in char_entries]
+        return (cloned_model, out_positive, out_masks, *pos_outputs, "\n".join(info_lines))
 
 
 NODE_CLASS_MAPPINGS = {
