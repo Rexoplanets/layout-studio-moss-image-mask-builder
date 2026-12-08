@@ -1,0 +1,18 @@
+[project]
+name = "layout-studio-moss-image-mask-builder"
+description = "Faster regional prompting with character LoRAs for MOSS-Image that converts character bounding boxes into pixel-space masks."
+version = "1.2.0"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/Rexoplanets/layout-studio-moss-image-mask-builder"
+Documentation = "https://github.com/Rexoplanets/layout-studio-moss-image-mask-builder/blob/main/README.md"
+Issues = "https://github.com/Rexoplanets/layout-studio-moss-image-mask-builder/issues"
+
+[tool.comfy]
+PublisherId = "rexoplanets"
+DisplayName = "Mask-Builder for The Layout Studio for MOSS-Image Regional LoRAs Solution"
+Icon = "https://raw.githubusercontent.com/Rexoplanets/layout-studio-moss-image-mask-builder/refs/heads/main/images/layout-studio-for-moss-rexo-logo-256x256.png"
+Banner = "https://raw.githubusercontent.com/Rexoplanets/layout-studio-moss-image-mask-builder/refs/heads/main/images/layout-studio-mask-builder-banner.png"
